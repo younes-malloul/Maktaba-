@@ -1,0 +1,8 @@
+node_modules/
+dist/
+target/
+uploads/
+*.jar
+.env
+*.log
+.DS_Store

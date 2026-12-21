@@ -1,0 +1,147 @@
+@import "tailwindcss";
+
+@theme {
+  --color-wood-950: #2a180c;
+  --color-wood-900: #3b2314;
+  --color-wood-800: #4e3018;
+  --color-wood-700: #5c3a21;
+  --color-wood-600: #6f4a2c;
+  --color-wood-500: #8b5e3c;
+  --color-wood-400: #a67c52;
+  --color-wood-300: #c4a882;
+  --color-brass-600: #a8861d;
+  --color-brass-500: #c9a227;
+  --color-brass-400: #d9b94a;
+  --color-beige-100: #f5efe6;
+  --color-beige-200: #ece1cd;
+  --color-beige-300: #ddcdb2;
+  --color-cream-50: #faf6ef;
+  --color-paper: #fffdf7;
+  --font-display: "Playfair Display", "Amiri", Georgia, "Times New Roman", "Noto Naskh Arabic", serif;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: "Segoe UI", Tahoma, "Noto Naskh Arabic", system-ui, sans-serif;
+  background-color: #faf6ef;
+  color: #2a180c;
+}
+
+/* عناوين Serif كلاسيكية على طراز Folio */
+.font-display {
+  font-family: "Playfair Display", "Amiri", Georgia, "Times New Roman", "Noto Naskh Arabic", serif;
+}
+
+/* ترويسة خشبية داكنة بتدرّج يشبه الخشب */
+.wood-bg {
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0) 30%),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.05) 0 2px, rgba(255, 255, 255, 0.02) 2px 5px),
+    linear-gradient(135deg, #4e3018 0%, #3b2314 45%, #2a180c 100%);
+}
+
+.wood-shelf {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(0, 0, 0, 0.25)),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.08) 0 3px, rgba(255, 255, 255, 0.015) 3px 7px),
+    linear-gradient(135deg, #5c3a21 0%, #3b2314 60%, #2a180c 100%);
+}
+
+/* ورق عتيق خفيف للبطاقات */
+.paper-bg {
+  background:
+    radial-gradient(ellipse at 20% 0%, rgba(201, 162, 39, 0.08), transparent 55%),
+    linear-gradient(180deg, #fffdf7 0%, #faf6ef 100%);
+}
+
+/* شريط تمرير خشبي خفيف */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: #f5efe6;
+}
+::-webkit-scrollbar-thumb {
+  background: #8b5e3c;
+  border-radius: 6px;
+}
+
+/* الكتاب المفتوح في القارئ — صفحة واحدة */
+.open-book {
+  background: linear-gradient(to left, #fffdf7 0%, #fffdf7 49.5%, #e8dcc4 50%, #e8dcc4 50.5%, #fffdf7 51%, #fffdf7 100%);
+  box-shadow: 0 10px 30px rgba(59, 35, 20, 0.35);
+}
+
+/* الكتاب المفتوح بصفحتين (سطح المكتب): عمودان بثنية وسطى وظل */
+.book-spread {
+  background: linear-gradient(180deg, #fffdf7 0%, #fdf8ec 100%);
+  box-shadow:
+    0 18px 40px rgba(59, 35, 20, 0.4),
+    0 2px 0 rgba(59, 35, 20, 0.08);
+  border: 1px solid #e3d5b8;
+  border-radius: 4px;
+}
+.book-spread .spread-page {
+  position: relative;
+  background: linear-gradient(180deg, #fffdf7 0%, #fdf9ee 100%);
+}
+/* في الاتجاه العربي الصفحة الأولى على اليمين، فثنيتها على حافتها اليسرى */
+.book-spread .spread-page-right {
+  border-inline-end: 1px solid #e8dcc4;
+  box-shadow: inset 18px 0 24px -18px rgba(59, 35, 20, 0.35);
+}
+.book-spread .spread-page-left {
+  border-inline-start: 1px solid #e8dcc4;
+  box-shadow: inset -18px 0 24px -18px rgba(59, 35, 20, 0.35);
+}
+.book-spread .spread-spine {
+  width: 2px;
+  background: linear-gradient(180deg, #d9c8a3, #b99b6b 50%, #d9c8a3);
+}
+
+/* الوضع الليلي في القارئ */
+.book-spread-night {
+  background: linear-gradient(180deg, #292524 0%, #1c1917 100%);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+  border: 1px solid #44403c;
+}
+.book-spread-night .spread-page {
+  background: transparent;
+}
+.book-spread-night .spread-page-right {
+  box-shadow: inset 18px 0 24px -18px rgba(0, 0, 0, 0.6);
+}
+.book-spread-night .spread-page-left {
+  box-shadow: inset -18px 0 24px -18px rgba(0, 0, 0, 0.6);
+}
+.book-spread-night .spread-spine {
+  background: #44403c;
+}
+
+/* غلاف كتاب على طراز Folio: إطار ذهبي وورق داكن */
+.book-cover {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(201, 162, 39, 0.22), transparent 60%),
+    linear-gradient(160deg, #5c3a21 0%, #3b2314 55%, #2a180c 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(201, 162, 39, 0.55),
+    inset 0 0 0 5px rgba(59, 35, 20, 0.9),
+    inset 0 0 0 6px rgba(201, 162, 39, 0.35),
+    0 8px 20px rgba(59, 35, 20, 0.35);
+}
+
+.line-clamp-3 {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* شريط تقدم ذهبي */
+.progress-gold {
+  background: linear-gradient(90deg, #a8861d, #c9a227 60%, #d9b94a);
+}

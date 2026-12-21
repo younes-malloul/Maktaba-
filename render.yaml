@@ -1,0 +1,31 @@
+# نشر تلقائي على Render: يقرأ هذا الملف عند ربط المستودع
+services:
+  - type: web
+    name: books-api
+    runtime: docker
+    rootDir: backend
+    plan: free
+    envVars:
+      - key: DB_URL
+        sync: false
+      - key: DB_USERNAME
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_INITIAL_PASSWORD
+        sync: false
+      - key: PDF_STORAGE_DIR
+        value: ./uploads
+      # تسجيل الدخول بجوجل (OAuth) — تُضبط في لوحة Render بعد إنشاء
+      # بيانات الاعتماد في Google Cloud Console. إن تُركت فارغة،
+      # تكون الميزة معطّلة وترد نقاط Google 503 برسالة عامة.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REDIRECT_URI
+        sync: false
