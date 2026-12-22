@@ -144,9 +144,10 @@ public class BookController {
         if (file.getSize() > MAX_PDF_BYTES) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "PDF must be at most 20 MB");
         }
-        if (!MediaType.APPLICATION_PDF_VALUE.equals(file.getContentType())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "file must be a PDF");
-        }
+        // التحقق من بصمة الملف نفسه هو المرجع الوحيد: نوع المحتوى
+        // المعلن (Content-Type) غير موثوق — عملاء كثيرون (curl،
+        // تطبيقات الجوال) يرسلون application/octet-stream لملف PDF
+        // حقيقي، ورفضهم كان خطأً. البصمة "%PDF" وحدها تقرر.
         try (InputStream data = file.getInputStream()) {
             // التحقق من بصمة الملف نفسه، لا من نوع المحتوى المعلن فقط:
             // ملف PDF الحقيقي يبدأ بالبايتات "%PDF".

@@ -3,11 +3,10 @@ import { CATEGORIES } from '../lib/data.js'
 import { BookCard, OfflineNotice } from '../components/Layout.jsx'
 import { IconSearch, IconClose } from '../components/Icons.jsx'
 
-export default function Browse({ books, offline, apiUrl, initial, onOpen, onRead }) {
+export default function Browse({ books, offline, initial, onOpen, onRead }) {
   const [query, setQuery] = useState(initial?.q || '')
   const [category, setCategory] = useState(initial?.category || 'الكل')
   const [type, setType] = useState('all') // all | full | summary
-  const [minRating, setMinRating] = useState(0)
   const [yearFrom, setYearFrom] = useState('')
   const [yearTo, setYearTo] = useState('')
 
@@ -17,20 +16,18 @@ export default function Browse({ books, offline, apiUrl, initial, onOpen, onRead
       if (category !== 'الكل' && b.category !== category) return false
       if (type === 'full' && !b.publicDomain) return false
       if (type === 'summary' && b.publicDomain) return false
-      if (minRating > 0 && Number(b.rating || 0) < minRating) return false
       if (yearFrom && b.year && b.year < Number(yearFrom)) return false
       if (yearTo && b.year && b.year > Number(yearTo)) return false
-      if (q && !b.title.includes(q) && !(b.author || '').includes(q) && !(b.category || '').includes(q))
+      if (q && !(b.title || '').includes(q) && !(b.author || '').includes(q) && !(b.category || '').includes(q))
         return false
       return true
     })
-  }, [books, query, category, type, minRating, yearFrom, yearTo])
+  }, [books, query, category, type, yearFrom, yearTo])
 
   const reset = () => {
     setQuery('')
     setCategory('الكل')
     setType('all')
-    setMinRating(0)
     setYearFrom('')
     setYearTo('')
   }
@@ -38,8 +35,8 @@ export default function Browse({ books, offline, apiUrl, initial, onOpen, onRead
   return (
     <div className="max-w-6xl mx-auto px-4 py-8">
       <h1 className="font-display text-3xl font-bold mb-1">تصفح الكتب</h1>
-      <p className="text-stone-500 mb-6">ابحث وصفِّ النتائج حسب التصنيف ونوع القراءة والتقييم والسنة.</p>
-      {offline && <OfflineNotice apiUrl={apiUrl} />}
+      <p className="text-stone-500 mb-6">ابحث وصفِّ النتائج حسب التصنيف ونوع القراءة والسنة.</p>
+      {offline && <OfflineNotice />}
 
       <div className="grid gap-6 lg:grid-cols-[260px_1fr] items-start">
         {/* الشريط الجانبي للتصفية */}
@@ -97,21 +94,6 @@ export default function Browse({ books, offline, apiUrl, initial, onOpen, onRead
               </label>
             ))}
           </div>
-
-          <label className="block text-sm font-bold mb-1" htmlFor="browse-rating">
-            أقل تقييم
-          </label>
-          <select
-            id="browse-rating"
-            value={minRating}
-            onChange={(e) => setMinRating(Number(e.target.value))}
-            className="w-full rounded-lg border border-stone-300 px-3 py-2 mb-4 bg-white"
-          >
-            <option value={0}>أي تقييم</option>
-            <option value={3}>3 نجوم فأكثر</option>
-            <option value={4}>4 نجوم فأكثر</option>
-            <option value={4.5}>4.5 نجوم فأكثر</option>
-          </select>
 
           <p className="text-sm font-bold mb-2">سنة النشر</p>
           <div className="flex gap-2 mb-4">

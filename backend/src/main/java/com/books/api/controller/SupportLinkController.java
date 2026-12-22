@@ -1,11 +1,14 @@
 package com.books.api.controller;
 
 import com.books.api.dto.SupportLinkRequest;
+import com.books.api.model.Role;
 import com.books.api.model.SupportLink;
+import com.books.api.model.User;
 import com.books.api.repository.SupportLinkRepository;
 import com.books.api.security.Auth;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -31,8 +34,15 @@ public class SupportLinkController {
         this.links = links;
     }
 
+    // العامة يرون النشطة فقط. المسؤول يرى الكل هنا أيضاً، لأن صفحة
+    // الإدارة في الواجهة الأمامية تجلب هذه النقطة نفسها لعرض الروابط
+    // وإدارتها — ومنها غير النشطة التي لا تظهر للعامة أبداً.
     @GetMapping
-    public List<SupportLink> active() {
+    public List<SupportLink> active(HttpServletRequest http) {
+        User current = Auth.currentUser(http);
+        if (current != null && current.getRole() == Role.ADMIN) {
+            return links.findAll();
+        }
         return links.findByActiveTrue();
     }
 
@@ -43,11 +53,11 @@ public class SupportLinkController {
     }
 
     @PostMapping
-    public SupportLink create(HttpServletRequest http, @Valid @RequestBody SupportLinkRequest input) {
+    public ResponseEntity<SupportLink> create(HttpServletRequest http, @Valid @RequestBody SupportLinkRequest input) {
         Auth.requireAdmin(http);
         SupportLink link = new SupportLink();
         apply(input, link);
-        return links.save(link);
+        return ResponseEntity.status(HttpStatus.CREATED).body(links.save(link));
     }
 
     @PutMapping("/{id}")

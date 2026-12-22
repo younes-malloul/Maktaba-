@@ -11,6 +11,11 @@ public class SummaryRequest {
     @NotNull(message = "bookId is required")
     private Long bookId;
 
+    // الاسم الذي يظهر مع الملخص. اختياري: إن لم يُرسل أو كان فارغاً،
+    // يُستعمل اسم الحساب. الواجهة الأمامية ترسله دائماً (حقل "اسمك").
+    @Size(max = 100, message = "authorName must be at most 100 characters")
+    private String authorName;
+
     // NotBlank إلزامي: Size وحده يسمح بـ null، وكان null يسبب
     // NullPointerException عند trim() في نقاط النهاية (خطأ 500).
     @NotBlank(message = "text is required")
@@ -23,6 +28,8 @@ public class SummaryRequest {
 
     public Long getBookId() { return bookId; }
     public void setBookId(Long bookId) { this.bookId = bookId; }
+    public String getAuthorName() { return authorName; }
+    public void setAuthorName(String authorName) { this.authorName = authorName; }
     public String getText() { return text; }
     public void setText(String text) { this.text = text; }
     public int getRating() { return rating; }

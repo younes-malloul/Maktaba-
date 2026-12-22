@@ -7,6 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
@@ -48,7 +49,14 @@ public class AdminSeeder implements CommandLineRunner {
         admin.setName("admin");
         admin.setRole(Role.ADMIN);
         admin.setPasswordHash(passwordEncoder.encode(password));
-        users.save(admin);
+        try {
+            users.save(admin);
+        } catch (DataIntegrityViolationException e) {
+            // سباق إقلاعين متزامنين: حساب آخر أنشأ المسؤول بين الفحص
+            // والحفظ. القيد الفريد يمنع التكرار، والإقلاع يستمر.
+            log.info("Admin account was already created by another boot.");
+            return;
+        }
         if (password.equals(DEFAULT_INITIAL_PASSWORD)) {
             log.warn("SECURITY WARNING: the admin account was seeded with the default "
                     + "initial password. Log in as admin and change it immediately "

@@ -107,7 +107,9 @@ export default function BookDetail({ book, books, onBack, onRead, onOpen, onNavi
             <Ornament className="my-4 justify-start" />
 
             <h2 className="font-display font-bold text-lg mb-2">الملخص</h2>
-            <p className="leading-loose whitespace-pre-line text-stone-700 mb-6">{book.summary}</p>
+            <p className="leading-loose whitespace-pre-line text-stone-700 mb-6">
+              {book.summary || 'لا يوجد ملخص لهذا الكتاب بعد.'}
+            </p>
 
             <div className="flex flex-wrap gap-3">
               <button

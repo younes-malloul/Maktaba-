@@ -6,14 +6,23 @@ import { IconPen, IconStar, IconWarning } from '../components/Icons.jsx'
 // يُرسل إلى POST /api/summaries مع رمز الجلسة،
 // وعند تعطل الخادم يُحفظ كمسودة معلّقة محلياً، ونقول ذلك بصراحة.
 export default function ShareSummary({ books, initialBookId, onNavigate }) {
-  const [bookId, setBookId] = useState(initialBookId || (books[0] ? String(books[0].id) : ''))
-  const [name, setName] = useState(getUser()?.name || '')
+  // إن كان الكتاب المطلوب غير موجود في القائمة (حُذف مثلاً)، نعود إلى
+  // أول كتاب، وإلا ظلت القائمة تعرض كتاباً والحالة تحمل معرّفاً آخر،
+  // فيُرسل الملخص إلى الكتاب الخطأ.
+  const validInitial = initialBookId && books.some((b) => Number(b.id) === Number(initialBookId))
+    ? String(initialBookId)
+    : books[0]
+      ? String(books[0].id)
+      : ''
+  const loggedIn = isLoggedIn()
+  const accountName = getUser()?.name || getUser()?.email || ''
+  const [bookId, setBookId] = useState(validInitial)
+  const [authorName, setAuthorName] = useState(accountName)
   const [text, setText] = useState('')
   const [rating, setRating] = useState(5)
   const [error, setError] = useState('')
   const [done, setDone] = useState('')
   const [busy, setBusy] = useState(false)
-  const loggedIn = isLoggedIn()
 
   const submit = async (e) => {
     e.preventDefault()
@@ -24,10 +33,6 @@ export default function ShareSummary({ books, initialBookId, onNavigate }) {
       setError('اختر كتاباً أولاً.')
       return
     }
-    if (name.trim().length < 2) {
-      setError('أدخل اسمك.')
-      return
-    }
     if (clean.length < 20) {
       setError('الملخص قصير جداً — اكتب 20 حرفاً على الأقل.')
       return
@@ -36,7 +41,15 @@ export default function ShareSummary({ books, initialBookId, onNavigate }) {
       setError('الملخص طويل جداً — الحد الأقصى 2000 حرف.')
       return
     }
-    const payload = { bookId: Number(bookId), authorName: name.trim(), text: clean, rating }
+    // الاسم الذي يظهر مع الملخص: ما يكتبه القارئ، أو اسم الحساب
+    // إن تركه فارغاً. الخادم (SummaryRequest.authorName) يقبل الاسم
+    // المرسل، ويستعمل اسم الحساب بديلاً عند غيابه.
+    const payload = {
+      bookId: Number(bookId),
+      text: clean,
+      rating,
+      authorName: authorName.trim() || accountName,
+    }
     setBusy(true)
     try {
       const res = await fetch(API + '/api/summaries', {
@@ -44,16 +57,30 @@ export default function ShareSummary({ books, initialBookId, onNavigate }) {
         headers: authHeaders(),
         body: JSON.stringify(payload),
       })
-      if (!res.ok) throw new Error('تعذّر إرسال الملخص إلى الخادم.')
+      if (!res.ok) {
+        // ردّ HTTP من الخادم (400 تحقق، 401 انتهت الجلسة): الملخص
+        // مرفوض، لا "مسودة ستُرسل لاحقاً" — حفظه محلياً كان وهماً.
+        if (res.status === 401 || res.status === 403) {
+          throw new Error('انتهت جلستك — سجّل دخولك مجدداً ثم أعد إرسال الملخص.')
+        }
+        throw new Error('تعذّر إرسال الملخص — تحقق من النص وحاول مجدداً.')
+      }
       setDone('شكراً! أُرسل ملخصك إلى المراجعة، وسيُنشر بعد الموافقة عليه، عادة خلال يوم أو يومي عمل.')
       setText('')
     } catch (err) {
-      // الخادم لا يرد: نحفظ مسودة معلّقة محلياً ونقول ذلك بصراحة.
-      addPendingSummary(payload)
-      setDone(
-        'تعذّر الاتصال بالخادم، فحفظنا ملخصك كمسودة معلّقة على جهازك. أعد إرساله لاحقاً عندما يعمل الخادم — لن يضيع.'
-      )
-      setText('')
+      // عطل شبكة فقط (لا ردّ من الخادم): نحفظ مسودة معلّقة محلياً
+      // ونقول ذلك بصراحة. أما خطأ HTTP فعرضناه أعلاه ولا نصل هنا
+      // إلا به، فنعرض رسالته بدل المسودة.
+      const isNetwork = err instanceof TypeError || (err.message || '').includes('Failed to fetch')
+      if (isNetwork) {
+        addPendingSummary(payload)
+        setDone(
+          'تعذّر الاتصال بالخادم، فحفظنا ملخصك كمسودة معلّقة على جهازك. أعد إرساله لاحقاً عندما يعمل الخادم — لن يضيع.'
+        )
+        setText('')
+      } else {
+        setError(err.message || 'تعذّر إرسال الملخص — حاول مجدداً.')
+      }
     } finally {
       setBusy(false)
     }
@@ -98,7 +125,7 @@ export default function ShareSummary({ books, initialBookId, onNavigate }) {
           شارك ملخصك مع القرّاء
         </h1>
         <p className="text-stone-600 leading-relaxed mb-6">
-          اكتب ملخصك بأسلوبك، وسيظهر اسمك عليه بعد النشر.
+          اكتب ملخصك بأسلوبك، وسيظهر بالاسم الذي تكتبه أدناه بعد النشر.
         </p>
 
         <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm text-amber-900 mb-6 flex items-start gap-2">
@@ -135,9 +162,11 @@ export default function ShareSummary({ books, initialBookId, onNavigate }) {
             </label>
             <input
               id="share-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="اسمك الكامل"
+              type="text"
+              value={authorName}
+              onChange={(e) => setAuthorName(e.target.value)}
+              maxLength={100}
+              placeholder="اكتب الاسم الذي تريد ظهوره مع ملخصك"
               className="w-full rounded-lg border border-stone-300 px-3 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-brass-500"
             />
           </div>

@@ -19,7 +19,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 // كل خطأ يصل للمستخدم رسالة عامة واحدة، بلا أي تفصيل داخلي أبداً:
 // لا Stack Trace، ولا رسائل SQL، ولا أسماء جداول أو أعمدة،
@@ -35,21 +34,18 @@ public class GlobalExceptionHandler {
 
     private static ResponseEntity<Map<String, Object>> errorBody(HttpStatus status, String message) {
         Map<String, Object> body = new LinkedHashMap<>();
+        // جسم الخطأ يحمل مفتاح error وحده: الواجهة الأمامية تعرض
+        // رسائلها العربية العامة، ولا تعرض نص الخادم الإنجليزي
+        // للمستخدم أبداً (مثل "invalid credentials").
         body.put("error", message);
         return ResponseEntity.status(status).body(body);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, Object>> validationError(MethodArgumentNotValidException e) {
-        Map<String, String> fieldErrors = e.getBindingResult().getFieldErrors().stream()
-                .collect(Collectors.toMap(
-                        error -> error.getField(),
-                        error -> error.getDefaultMessage() == null ? "invalid" : error.getDefaultMessage(),
-                        (first, second) -> first,
-                        LinkedHashMap::new));
+        log.warn("Validation failed: {}", e.getBindingResult().getFieldErrors().size());
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("error", "validation failed");
-        body.put("fields", fieldErrors);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
     }
 
@@ -58,7 +54,8 @@ public class GlobalExceptionHandler {
         // كل أسباب ResponseStatusException في الكود رسائل عامة مقصودة
         // (مثل "invalid credentials")، فهي آمنة كما هي.
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("error", e.getReason() == null ? e.getStatusCode().toString() : e.getReason());
+        String reason = e.getReason() == null ? e.getStatusCode().toString() : e.getReason();
+        body.put("error", reason);
         return ResponseEntity.status(e.getStatusCode()).body(body);
     }
 

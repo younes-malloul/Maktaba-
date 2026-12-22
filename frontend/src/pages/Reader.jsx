@@ -17,7 +17,8 @@ import {
 pdfjsLib.GlobalWorkerOptions.workerSrc = PdfWorker
 
 // القارئ داخل الموقع: ملف بي دي إف للكتب ذات الملكية العامة فقط،
-// وإلا نص كامل مقسّم إلى صفحات على شكل كتاب مفتوح بصفحتين.
+// وإلا نص كامل مقسّم إلى صفحات على ورقة واحدة أنيقة بإطار ذهبي
+// (ليس كتاباً مفتوحاً بصفحتين).
 // لا يُعرض ملف بي دي إف أبداً لكتاب حديث محمي بحقوق النشر.
 const CHARS_PER_PAGE = 1100
 
@@ -35,20 +36,6 @@ function paginateText(text) {
   return pages.length ? pages : ['لا يوجد نص متاح لهذا الكتاب بعد.']
 }
 
-// هل الشاشة عريضة بما يكفي لعرض صفحتين جنباً إلى جنب؟
-function useWideSpread() {
-  const [wide, setWide] = useState(
-    () => typeof window !== 'undefined' && window.matchMedia('(min-width: 768px)').matches
-  )
-  useEffect(() => {
-    const mq = window.matchMedia('(min-width: 768px)')
-    const onChange = () => setWide(mq.matches)
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [])
-  return wide
-}
-
 export default function Reader({ book, onBack, onOpenBook }) {
   const [fontSize, setFontSize] = useState(18)
   const [night, setNight] = useState(false)
@@ -56,9 +43,7 @@ export default function Reader({ book, onBack, onOpenBook }) {
   const [pdfDoc, setPdfDoc] = useState(null)
   const [pdfError, setPdfError] = useState('')
   const [pdfLoading, setPdfLoading] = useState(false)
-  const canvasRightRef = useRef(null)
-  const canvasLeftRef = useRef(null)
-  const wide = useWideSpread()
+  const canvasRef = useRef(null)
 
   const textPages = useMemo(
     () => (book.publicDomain ? paginateText(book.fullText || '') : []),
@@ -66,16 +51,6 @@ export default function Reader({ book, onBack, onOpenBook }) {
   )
   const totalPages = pdfDoc ? pdfDoc.numPages : textPages.length
   const progress = totalPages ? Math.round((page / totalPages) * 100) : 0
-
-  // صفحتا الانتشار المعروضتان: في العربية الصفحة الأولى على اليمين.
-  // صفحة فردية: [page, page+1] — صفحة زوجية: [page-1, page].
-  const spread = useMemo(() => {
-    if (!wide || !totalPages) return [page]
-    const first = page % 2 === 1 ? page : page - 1
-    const pages = [first]
-    if (first + 1 <= totalPages) pages.push(first + 1)
-    return pages
-  }, [page, wide, totalPages])
 
   // استعادة موضع القراءة المحفوظ
   useEffect(() => {
@@ -128,26 +103,23 @@ export default function Reader({ book, onBack, onOpenBook }) {
     }
   }, [book])
 
-  // رسم صفحتي البي دي إف في الانتشار
+  // رسم صفحة البي دي إف الواحدة على اللوحة الوحيدة
   useEffect(() => {
     if (!pdfDoc) return
     let cancelled = false
-    const renderInto = (pageNum, canvas) => {
-      if (!canvas || !pageNum) return
-      pdfDoc.getPage(Math.min(pageNum, pdfDoc.numPages)).then((pdfPage) => {
-        if (cancelled) return
-        const viewport = pdfPage.getViewport({ scale: 1.35 })
-        canvas.width = viewport.width
-        canvas.height = viewport.height
-        pdfPage.render({ canvasContext: canvas.getContext('2d'), viewport })
-      })
-    }
-    renderInto(spread[0], canvasRightRef.current)
-    renderInto(spread[1], canvasLeftRef.current)
+    const canvas = canvasRef.current
+    if (!canvas) return
+    pdfDoc.getPage(Math.min(page, pdfDoc.numPages)).then((pdfPage) => {
+      if (cancelled) return
+      const viewport = pdfPage.getViewport({ scale: 1.5 })
+      canvas.width = viewport.width
+      canvas.height = viewport.height
+      pdfPage.render({ canvasContext: canvas.getContext('2d'), viewport })
+    })
     return () => {
       cancelled = true
     }
-  }, [pdfDoc, spread])
+  }, [pdfDoc, page])
 
   if (!book.publicDomain) {
     return (
@@ -183,51 +155,61 @@ export default function Reader({ book, onBack, onOpenBook }) {
   })
 
   const goPage = (n) => setPage(Math.max(1, Math.min(totalPages || 1, n)))
-  const step = wide ? 2 : 1
   const currentChapter = [...chapters].reverse().find((c) => c.page <= page)
   const chapterIndex = currentChapter ? chapters.indexOf(currentChapter) : -1
   const prevChapter = chapterIndex > 0 ? chapters[chapterIndex - 1] : null
   const nextChapter = chapterIndex >= 0 && chapterIndex < chapters.length - 1 ? chapters[chapterIndex + 1] : null
 
-  const renderTextPage = (pageNum, side) => {
-    const showChapterHeading = pageNum === spread[0] && Boolean(currentChapter)
-    let body = textPages[pageNum - 1] || 'لا يوجد نص متاح لهذا الكتاب بعد.'
+  const renderTextPage = () => {
+    const showChapterHeading = Boolean(currentChapter)
+    let body = textPages[page - 1] || 'لا يوجد نص متاح لهذا الكتاب بعد.'
     // لا نكرر عنوان الفصل: إن كان نص الصفحة يبدأ بسطر الفصل نفسه،
     // نحذف ذلك السطر لأن العنوان يظهر كترويسة فوق النص.
+    // مهم: نحذف فقط إن وُجد سطر جديد بعده؛ فإن كان النص كله سطراً
+    // واحداً بلا فواصل أسطر (مثل نصوص البذرة القصيرة)، فحذف "السطر
+    // الأول" كان يحذف النص كله وتظهر صفحة فارغة.
     if (showChapterHeading) {
-      const firstLine = body.split('\n')[0] || ''
-      if (firstLine.trim().startsWith('الفصل')) {
-        body = body.slice(firstLine.length).replace(/^\n+/, '')
+      const nl = body.indexOf('\n')
+      if (nl > 0) {
+        const firstLine = body.slice(0, nl)
+        if (firstLine.trim().startsWith('الفصل')) {
+          body = body.slice(nl).replace(/^\n+/, '')
+        }
       }
     }
     return (
-      <div
-        key={pageNum}
-        className={'spread-page flex-1 px-6 py-8 md:px-10 md:py-10 min-h-[420px] ' + side}
-      >
+      <>
         <p className="text-center text-[11px] tracking-[0.25em] text-stone-400 mb-6">
           {book.title} • {book.author}
         </p>
         {showChapterHeading && (
           <h2
             className={
-              'font-display text-center text-xl md:text-2xl font-bold mb-6 ' +
+              'font-display text-center text-xl md:text-2xl font-bold mb-2 ' +
               (night ? 'text-beige-100' : 'text-wood-900')
             }
           >
             {currentChapter.title}
           </h2>
         )}
+        {showChapterHeading && (
+          <div className="flex items-center justify-center gap-2 mb-6" aria-hidden="true">
+            <span className="h-px w-10 bg-brass-500/60" />
+            <span className="inline-block h-2 w-2 rotate-45 bg-brass-500/70" />
+            <span className="h-px w-10 bg-brass-500/60" />
+          </div>
+        )}
         <div
           className={
-            'whitespace-pre-line leading-loose ' + (night ? 'text-stone-200' : 'text-stone-800')
+            'reader-body whitespace-pre-line leading-loose ' +
+            (night ? 'text-stone-200' : 'text-stone-800')
           }
           style={{ fontSize: fontSize + 'px', lineHeight: 2 }}
         >
           {body}
         </div>
-        <p className="text-center text-xs text-stone-400 mt-8">— {pageNum} —</p>
-      </div>
+        <p className="text-center text-xs text-stone-400 mt-8">— {page} —</p>
+      </>
     )
   }
 
@@ -326,7 +308,7 @@ export default function Reader({ book, onBack, onOpenBook }) {
           <div className="mt-3">
             <div className="flex justify-between text-xs text-stone-500 mb-1">
               <span>
-                صفحة {spread.join(' • ')} من {totalPages || '—'}
+                صفحة {page} من {totalPages || '—'}
               </span>
               <span>{progress}٪ مكتمل</span>
             </div>
@@ -336,10 +318,10 @@ export default function Reader({ book, onBack, onOpenBook }) {
           </div>
         </div>
 
-        {/* الكتاب المفتوح بصفحتين */}
+        {/* الورقة المفردة: صفحة واحدة في المنتصف، لا كتاب مفتوح */}
         <div className="relative">
           <button
-            onClick={() => goPage(page - step)}
+            onClick={() => goPage(page - 1)}
             disabled={page <= 1}
             aria-label="الصفحة السابقة"
             className="hidden md:flex absolute top-1/2 -translate-y-1/2 -right-2 z-10 h-12 w-12 items-center justify-center rounded-full bg-cream-50 border border-beige-300 shadow-lg text-wood-700 disabled:opacity-30 hover:bg-white"
@@ -347,7 +329,7 @@ export default function Reader({ book, onBack, onOpenBook }) {
             <IconChevronRight className="h-6 w-6" />
           </button>
           <button
-            onClick={() => goPage(page + step)}
+            onClick={() => goPage(page + 1)}
             disabled={page >= totalPages}
             aria-label="الصفحة التالية"
             className="hidden md:flex absolute top-1/2 -translate-y-1/2 -left-2 z-10 h-12 w-12 items-center justify-center rounded-full bg-cream-50 border border-beige-300 shadow-lg text-wood-700 disabled:opacity-30 hover:bg-white"
@@ -355,47 +337,27 @@ export default function Reader({ book, onBack, onOpenBook }) {
             <IconChevronLeft className="h-6 w-6" />
           </button>
 
-          <div className={'book-spread rounded-md flex ' + (night ? 'book-spread-night' : '')}>
-            {pdfLoading && (
-              <p className="text-center py-16 w-full text-stone-500">جارٍ فتح ملف الكتاب...</p>
-            )}
-            {pdfError && <p className="text-center text-amber-800 py-4 w-full">{pdfError}</p>}
-            {!pdfLoading && pdfDoc ? (
-              <>
-                <div className={'spread-page spread-page-right flex-1 flex justify-center py-6 px-2 min-h-[420px] ' + (night ? 'text-stone-100' : '')}>
-                  <canvas ref={canvasRightRef} className="max-w-full h-auto" />
+          <div className="max-w-3xl mx-auto">
+            <div className={'reader-page px-6 py-8 md:px-12 md:py-10 min-h-[420px] ' + (night ? 'reader-page-night' : '')}>
+              {pdfLoading && (
+                <p className="text-center py-16 w-full text-stone-500">جارٍ فتح ملف الكتاب...</p>
+              )}
+              {pdfError && <p className="text-center text-amber-800 py-4 w-full">{pdfError}</p>}
+              {!pdfLoading && pdfDoc ? (
+                <div className="flex justify-center">
+                  <canvas ref={canvasRef} className="max-w-full h-auto" />
                 </div>
-                {spread[1] && (
-                  <>
-                    <div className="spread-spine" />
-                    <div className="spread-page spread-page-left flex-1 hidden md:flex justify-center py-6 px-2">
-                      <canvas ref={canvasLeftRef} className="max-w-full h-auto" />
-                    </div>
-                  </>
-                )}
-              </>
-            ) : (
-              !pdfLoading && (
-                <>
-                  {renderTextPage(spread[0], 'spread-page-right')}
-                  {spread[1] && (
-                    <>
-                      <div className="spread-spine hidden md:block" />
-                      <div className="hidden md:block flex-1">
-                        {renderTextPage(spread[1], 'spread-page-left')}
-                      </div>
-                    </>
-                  )}
-                </>
-              )
-            )}
+              ) : (
+                !pdfLoading && renderTextPage()
+              )}
+            </div>
           </div>
         </div>
 
         {/* التنقل بين الصفحات والفصول */}
-        <div className="flex items-center justify-between gap-3 mt-5">
+        <div className="flex items-center justify-between gap-3 mt-5 max-w-3xl mx-auto">
           <button
-            onClick={() => goPage(page - step)}
+            onClick={() => goPage(page - 1)}
             disabled={page <= 1}
             className="bg-cream-50 border border-beige-300 text-wood-700 font-bold rounded-xl px-4 py-2.5 disabled:opacity-40 flex items-center gap-2 text-sm"
           >
@@ -406,7 +368,7 @@ export default function Reader({ book, onBack, onOpenBook }) {
             موضعك يُحفظ تلقائياً وتعود إليه لاحقاً
           </span>
           <button
-            onClick={() => goPage(page + step)}
+            onClick={() => goPage(page + 1)}
             disabled={page >= totalPages}
             className="bg-cream-50 border border-beige-300 text-wood-700 font-bold rounded-xl px-4 py-2.5 disabled:opacity-40 flex items-center gap-2 text-sm"
           >
@@ -417,7 +379,7 @@ export default function Reader({ book, onBack, onOpenBook }) {
 
         {/* التنقل بين الفصول */}
         {(prevChapter || nextChapter) && (
-          <div className="flex flex-wrap items-center justify-between gap-3 mt-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 mt-3 max-w-3xl mx-auto">
             {prevChapter ? (
               <button
                 onClick={() => goPage(prevChapter.page)}
@@ -430,7 +392,7 @@ export default function Reader({ book, onBack, onOpenBook }) {
               <span className="flex-1" />
             )}
             <span className="font-display text-beige-100 text-sm">
-              {spread.join(' • ')} من {totalPages || '—'}
+              {page} من {totalPages || '—'}
             </span>
             {nextChapter ? (
               <button

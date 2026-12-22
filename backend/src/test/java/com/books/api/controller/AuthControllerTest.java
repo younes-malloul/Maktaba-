@@ -190,4 +190,108 @@ class AuthControllerTest {
                         .content("{\"title\":\"Nope\",\"publicDomain\":true}"))
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    void errorBodyCarriesErrorOnlySoArabicFallbackShows() throws Exception {
+        // جسم الخطأ يحمل error وحده، بلا message: الواجهة الأمامية
+        // تعرض رسالتها العربية العامة، ولا تعرض نص الخادم الإنجليزي.
+        mvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"identifier\":\"nobody@example.com\",\"password\":\"wrongpass1\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.error").value("invalid credentials"))
+                .andExpect(jsonPath("$.message").doesNotExist());
+    }
+
+    @Test
+    void jwtContainsNameClaimReadByGoogleRedirectPage() throws Exception {
+        String token = registerUser("user6@example.com", "oldpassword1");
+        String payloadJson = new String(java.util.Base64.getUrlDecoder()
+                .decode(token.split("\\.")[1]), java.nio.charset.StandardCharsets.UTF_8);
+        JsonNode payload = MAPPER.readTree(payloadJson);
+        org.junit.jupiter.api.Assertions.assertEquals("Test User", payload.get("name").asText());
+        org.junit.jupiter.api.Assertions.assertEquals("user6@example.com", payload.get("email").asText());
+    }
+
+    @Test
+    void changePasswordAcceptsBlankConfirmation() throws Exception {
+        String token = registerUser("user7@example.com", "oldpassword1");
+
+        mvc.perform(post("/api/auth/change-password")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"oldpassword1\","
+                                + "\"newPassword\":\"newpassword2\","
+                                + "\"confirmNewPassword\":\"\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ok").value(true));
+    }
+
+    @Test
+    void summaryUsesSubmittedAuthorName() throws Exception {
+        String adminToken = loginAs("admin", "test-admin-pass");
+        MvcResult created = mvc.perform(post("/api/books")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Summary Book\",\"publicDomain\":true}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long bookId = MAPPER.readTree(created.getResponse().getContentAsString())
+                .get("id").asLong();
+
+        String token = registerUser("user8@example.com", "oldpassword1");
+        mvc.perform(post("/api/summaries")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"bookId\":" + bookId
+                                + ",\"authorName\":\"قارئ مختلف\","
+                                + "\"text\":\"هذا ملخص طويل بما يكفي للاختبار.\",\"rating\":5}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.authorName").value("قارئ مختلف"));
+    }
+
+    @Test
+    void adminSupportLinksListIncludesInactiveLinks() throws Exception {
+        String adminToken = loginAs("admin", "test-admin-pass");
+        mvc.perform(post("/api/support-links")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Hidden Link\",\"url\":\"https://example.com/x\","
+                                + "\"category\":\"Books\",\"active\":false}"))
+                .andExpect(status().isCreated());
+
+        // المسؤول يرى الرابط غير النشط في القائمة نفسها.
+        mvc.perform(get("/api/support-links")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("Hidden Link")));
+
+        // العامة لا يرونه.
+        mvc.perform(get("/api/support-links"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(not(containsString("Hidden Link"))));
+    }
+
+    @Test
+    void pdfUploadAcceptsRealPdfWithOctetStreamContentType() throws Exception {
+        String adminToken = loginAs("admin", "test-admin-pass");
+        MvcResult created = mvc.perform(post("/api/books")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Pdf Book\",\"publicDomain\":true}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long bookId = MAPPER.readTree(created.getResponse().getContentAsString())
+                .get("id").asLong();
+
+        // عملاء كثيرون يرسلون application/octet-stream لملف PDF حقيقي؛
+        // البصمة "%PDF" هي المرجع، لا نوع المحتوى المعلن.
+        MockMultipartFile pdf = new MockMultipartFile("file", "book.pdf",
+                "application/octet-stream", "%PDF-1.4 fake content".getBytes());
+        mvc.perform(multipart("/api/books/" + bookId + "/pdf")
+                        .file(pdf)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pdfUrl").value("/api/books/" + bookId + "/pdf"));
+    }
 }

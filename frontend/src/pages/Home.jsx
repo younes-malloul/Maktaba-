@@ -3,7 +3,7 @@ import { CATEGORIES } from '../lib/data.js'
 import { BookCard, OfflineNotice } from '../components/Layout.jsx'
 import { IconSearch, IconArrowForward, IconBookOpen, IconQuote, Ornament } from '../components/Icons.jsx'
 
-export default function Home({ books, offline, apiUrl, onOpen, onRead, onNavigate }) {
+export default function Home({ books, offline, onOpen, onRead, onNavigate }) {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('الكل')
 
@@ -11,7 +11,7 @@ export default function Home({ books, offline, apiUrl, onOpen, onRead, onNavigat
     const inCategory = category === 'الكل' || b.category === category
     const q = query.trim()
     const inQuery =
-      !q || b.title.includes(q) || (b.author || '').includes(q) || (b.category || '').includes(q)
+      !q || (b.title || '').includes(q) || (b.author || '').includes(q) || (b.category || '').includes(q)
     return inCategory && inQuery
   })
 
@@ -96,7 +96,7 @@ export default function Home({ books, offline, apiUrl, onOpen, onRead, onNavigat
       </section>
 
       <div className="max-w-6xl mx-auto px-4 py-8">
-        {offline && <OfflineNotice apiUrl={apiUrl} />}
+        {offline && <OfflineNotice />}
 
         {/* تصنيفات */}
         <h2 className="font-display text-2xl font-bold mb-1">تصفح حسب التصنيف</h2>
