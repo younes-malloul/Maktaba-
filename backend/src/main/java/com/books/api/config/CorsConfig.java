@@ -14,13 +14,17 @@ public class CorsConfig {
 
     @Bean
     public WebMvcConfigurer corsConfigurer() {
+        // إزالة أي شرطة مائلة أخيرة من FRONTEND_URL: الأصل (Origin)
+        // لا يحمل شرطة أخيرة أبداً، فقيمة "https://x.com/" كانت
+        // لا تطابق أي طلب فيردّ المتصفح CORS بالرفض.
+        String origin = frontendUrl == null ? "" : frontendUrl.replaceAll("/+$", "");
         return new WebMvcConfigurer() {
             @Override
             public void addCorsMappings(CorsRegistry registry) {
                 // المصدر الوحيد المسموح: رابط الواجهة الأمامية من متغير البيئة
                 // FRONTEND_URL. لا "*" أبداً.
                 registry.addMapping("/api/**")
-                        .allowedOrigins(frontendUrl)
+                        .allowedOrigins(origin)
                         .allowedMethods("GET", "POST", "PUT", "DELETE")
                         .allowedHeaders("*");
             }

@@ -16,6 +16,8 @@ import com.books.api.security.JwtService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -39,6 +41,8 @@ import java.util.UUID;
 @RequestMapping("/api/auth")
 public class AuthController {
 
+    private static final Logger log = LoggerFactory.getLogger(AuthController.class);
+
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwt;
@@ -52,7 +56,9 @@ public class AuthController {
         this.passwordEncoder = passwordEncoder;
         this.jwt = jwt;
         this.google = google;
-        this.frontendUrl = frontendUrl;
+        // إزالة أي شرطة مائلة أخيرة: "https://x.com/" + "/auth/google"
+        // كانت تنتج مساراً بشرطتين، وإعادة التوجيه تصبح نظيفة.
+        this.frontendUrl = frontendUrl == null ? "" : frontendUrl.replaceAll("/+$", "");
     }
 
     // تسجيل حساب جديد. الدور دائماً USER — لا توجد طريقة للتسجيل كمسؤول.
@@ -167,6 +173,12 @@ public class AuthController {
                     + URLEncoder.encode(token, StandardCharsets.UTF_8));
         } catch (GoogleAuthService.GoogleNotConfiguredException
                  | GoogleAuthService.GoogleAuthException e) {
+            response.sendRedirect(frontendUrl + "/auth/google#error=google_unavailable");
+        } catch (Exception e) {
+            // أي فشل آخر (مثلاً قاعدة البيانات): إعادة توجيه مع خطأ
+            // عام أيضاً، لا صفحة 500 — الواجهة الأمامية تعرض رسالتها
+            // العامة نفسها. التفاصيل في سجلات الخادم فقط.
+            log.warn("Google redirect callback failed: {}", e.getClass().getSimpleName());
             response.sendRedirect(frontendUrl + "/auth/google#error=google_unavailable");
         }
     }

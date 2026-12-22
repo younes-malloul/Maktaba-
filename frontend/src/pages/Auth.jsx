@@ -16,8 +16,30 @@ export default function Auth({ mode, onNavigate, onSuccess }) {
   const [remember, setRemember] = useState(true)
   const [error, setError] = useState('')
   const [googleNote, setGoogleNote] = useState('')
+  const [googleEnabled, setGoogleEnabled] = useState(true)
   const [busy, setBusy] = useState(false)
   const [forgotSent, setForgotSent] = useState(false)
+
+  // زر جوجل يبقى معطّلاً مع رسالة عامة ما لم يؤكد الخادم أن بيانات
+  // جوجل مفعّلة (GET /api/auth/google/status). إن تعذّر الوصول إلى
+  // الخادم، يبقى الزر مفعّلاً، وستظهر الرسالة العامة نفسها عند النقر.
+  useEffect(() => {
+    let cancelled = false
+    fetch(API + '/api/auth/google/status')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled && data && data.enabled === false) {
+          setGoogleEnabled(false)
+          setGoogleNote('تسجيل الدخول بجوجل غير مفعّل بعد.')
+        }
+      })
+      .catch(() => {
+        // لا شيء — يبقى الزر مفعّلاً ويعتمد على handleGoogle
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   // إن عاد المستخدم من ردّ جوجل بخطأ، تظهر الرسالة العامة نفسها هنا.
   useEffect(() => {
@@ -38,8 +60,8 @@ export default function Auth({ mode, onNavigate, onSuccess }) {
       setError('أدخل بريداً إلكترونياً صحيحاً.')
       return
     }
-    if (password.length < 6) {
-      setError('كلمة المرور قصيرة — 6 أحرف على الأقل.')
+    if (password.length < 8) {
+      setError('كلمة المرور قصيرة — 8 أحرف على الأقل.')
       return
     }
     if (isRegister && name.trim().length < 2) {
@@ -51,7 +73,7 @@ export default function Auth({ mode, onNavigate, onSuccess }) {
       const endpoint = isRegister ? '/api/auth/register' : '/api/auth/login'
       const body = isRegister
         ? { name: name.trim(), email: email.trim(), password }
-        : { email: email.trim(), password }
+        : { identifier: email.trim(), password }
       const res = await fetch(API + endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -77,7 +99,7 @@ export default function Auth({ mode, onNavigate, onSuccess }) {
         err instanceof TypeError || (err.message || '').includes('Failed to fetch')
       setError(
         isNetwork
-          ? 'تعذّر الاتصال بالخادم (' + API + '). تأكد أن الواجهة الخلفية تعمل، ثم حاول مجدداً.'
+          ? 'تعذّر الاتصال بالخادم. تأكد أن الواجهة الخلفية تعمل، ثم حاول مجدداً.'
           : err.message
       )
     } finally {
@@ -259,7 +281,8 @@ export default function Auth({ mode, onNavigate, onSuccess }) {
           <button
             type="button"
             onClick={handleGoogle}
-            className="w-full border border-stone-300 bg-white rounded-lg px-5 py-3 font-bold flex items-center justify-center gap-2 hover:bg-stone-50"
+            disabled={!googleEnabled}
+            className="w-full border border-stone-300 bg-white rounded-lg px-5 py-3 font-bold flex items-center justify-center gap-2 hover:bg-stone-50 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white"
           >
             <IconGoogle className="h-5 w-5" />
             المتابعة مع جوجل

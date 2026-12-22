@@ -17,7 +17,10 @@ public class Book {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
+    // الطول 300 مطابق لحدّ التحقق في BookRequest؛ بدونه كان العمود
+    // varchar(255) فيقطع قاعدة البيانات أي عنوان بين 256 و300 حرفاً
+    // بخطأ بعد أن يقبله التحقق.
+    @Column(nullable = false, length = 300)
     private String title;
 
     private String author;
@@ -40,6 +43,8 @@ public class Book {
 
     // رابط شراء بالعمولة (أمازون أو غيره) للكتب الحديثة فقط.
     // يبقى فارغاً للكتب ذات الملكية العامة. لا يحتاج دوميناً مملوكاً.
+    // الطول 2000 مطابق لحدّ التحقق في BookRequest.
+    @Column(length = 2000)
     private String buyLink;
 
     // المسار النسبي لملف PDF المخزّن (للكتب ذات الملكية العامة فقط).

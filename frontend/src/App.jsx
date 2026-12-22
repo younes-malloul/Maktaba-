@@ -184,7 +184,6 @@ export default function App() {
           <Home
             books={books}
             offline={offline}
-            apiUrl={API}
             onOpen={openBook}
             onRead={requestRead}
             onNavigate={navigate}
@@ -195,7 +194,6 @@ export default function App() {
           <Browse
             books={books}
             offline={offline}
-            apiUrl={API}
             initial={{ q: route.params.q, category: route.params.category }}
             onOpen={openBook}
             onRead={requestRead}
@@ -227,6 +225,20 @@ export default function App() {
 
         {!loading && route.view === 'reader' && selectedBook && (
           <Reader book={selectedBook} onBack={() => openBook(selectedBook)} onOpenBook={openBook} />
+        )}
+
+        {/* رابط قارئ لكتاب غير موجود (حُذف أو معرّف خاطئ): صفحة فارغة
+            سابقاً بلا أي تفسير، والآن رسالة وزر عودة مثل صفحة الكتاب. */}
+        {!loading && route.view === 'reader' && !selectedBook && (
+          <div className="max-w-3xl mx-auto px-4 py-10 text-center">
+            <p className="text-stone-500 mb-4">هذا الكتاب غير موجود.</p>
+            <button
+              onClick={() => navigate('home')}
+              className="bg-wood-700 text-white font-bold rounded-lg px-5 py-2.5"
+            >
+              العودة إلى الرئيسية
+            </button>
+          </div>
         )}
 
         {route.view === 'login' && (

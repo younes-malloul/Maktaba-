@@ -236,12 +236,12 @@ export function BookCard({ book, onOpen, onRead }) {
   )
 }
 
-export function OfflineNotice({ apiUrl }) {
+export function OfflineNotice() {
   return (
     <p className="bg-amber-100 border border-amber-300 text-amber-900 rounded-lg px-4 py-3 text-sm mb-4 flex items-start gap-2">
       <IconWarning className="h-5 w-5 shrink-0 mt-0.5" />
       <span>
-        تعذّر الاتصال بالواجهة الخلفية ({apiUrl})، لذلك نعرض كتباً أولية محفوظة. أعد تشغيل الخادم
+        تعذّر الاتصال بالواجهة الخلفية، لذلك نعرض كتباً أولية محفوظة. أعد تشغيل الخادم
         لعرض كل الكتب.
       </span>
     </p>

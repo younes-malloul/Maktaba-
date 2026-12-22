@@ -60,6 +60,9 @@ public class JwtService {
         return Jwts.builder()
                 .subject(String.valueOf(user.getId()))
                 .claim("email", user.getEmail())
+                // الواجهة الأمامية تقرأ payload.name من الرمز بعد ردّ
+                // Google (صفحة /auth/google) لعرض اسم المستخدم.
+                .claim("name", user.getName())
                 .claim("role", user.getRole().name())
                 .issuedAt(now)
                 .expiration(expiry)

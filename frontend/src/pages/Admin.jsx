@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { API, authHeaders, getUser, isLoggedIn, getPendingSummaries, removePendingSummary, CATEGORIES } from '../lib/data.js'
+import { API, authHeaders, getToken, getUser, isLoggedIn, getPendingSummaries, removePendingSummary, CATEGORIES } from '../lib/data.js'
 import { SUPPORT_LINKS } from '../supportLinks.js'
 import {
   IconGrid,
@@ -37,9 +37,14 @@ const ADMIN_SECTIONS = [
 export default function Admin({ books, onBooksChange, onNavigate }) {
   const [section, setSection] = useState('dashboard')
   const [editingBook, setEditingBook] = useState(null)
+  // حالة الدخول كحالة React: فحص localStorage مباشرة أثناء الرسم
+  // لا يعيد الرسم بعد نجاح الدخول، لأن onSuccess كان يضبط القسم
+  // على 'dashboard' وهي قيمته الحالية أصلاً، فيبقى نموذج الدخول
+  // ظاهراً حتى إعادة تحميل الصفحة.
+  const [authed, setAuthed] = useState(() => isLoggedIn())
 
-  if (!isLoggedIn()) {
-    return <AdminLogin onSuccess={() => setSection('dashboard')} onBack={() => onNavigate('home')} />
+  if (!authed) {
+    return <AdminLogin onSuccess={() => { setAuthed(true); setSection('dashboard') }} onBack={() => onNavigate('home')} />
   }
 
   return (
@@ -112,7 +117,7 @@ export default function Admin({ books, onBooksChange, onNavigate }) {
               }}
             />
           )}
-          {section === 'summaries' && <SummariesReview />}
+          {section === 'summaries' && <SummariesReview books={books} />}
           {section === 'links' && <SupportLinksAdmin />}
           {section === 'settings' && <Settings />}
         </div>
@@ -135,7 +140,7 @@ function AdminLogin({ onSuccess, onBack }) {
       const res = await fetch(API + '/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim(), password }),
+        body: JSON.stringify({ identifier: email.trim(), password }),
       })
       if (!res.ok) {
         let msg = 'بيانات الدخول غير صحيحة.'
@@ -161,7 +166,7 @@ function AdminLogin({ onSuccess, onBack }) {
       const isNetwork = err instanceof TypeError || (err.message || '').includes('Failed to fetch')
       setError(
         isNetwork
-          ? 'تعذّر الاتصال بالخادم (' + API + '). لا يمكن تسجيل الدخول دون الواجهة الخلفية.'
+          ? 'تعذّر الاتصال بالخادم. لا يمكن تسجيل الدخول دون الواجهة الخلفية.'
           : err.message
       )
     } finally {
@@ -233,7 +238,27 @@ function AdminLogin({ onSuccess, onBack }) {
 function Dashboard({ books, onEdit, onGo }) {
   const full = books.filter((b) => b.publicDomain).length
   const summaries = books.filter((b) => !b.publicDomain).length
-  const pending = getPendingSummaries().length
+  // العدد الحقيقي للملخصات بانتظار المراجعة يأتي من الخادم
+  // (GET /api/admin/summaries?status=PENDING)، لا من مسودات محلية
+  // محفوظة على هذا الجهاز فقط. عند تعطل الخادم نعود إلى المسودات.
+  const [pending, setPending] = useState(getPendingSummaries().length)
+  useEffect(() => {
+    let cancelled = false
+    fetch(API + '/api/admin/summaries?status=PENDING', { headers: authHeaders() })
+      .then((r) => {
+        if (!r.ok) throw new Error('خادم')
+        return r.json()
+      })
+      .then((data) => {
+        if (!cancelled && Array.isArray(data)) setPending(data.length)
+      })
+      .catch(() => {
+        // يبقى عدد المسودات المحلية
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
   return (
     <div>
       <h1 className="font-display text-2xl font-bold mb-5">لوحة التحكم</h1>
@@ -380,6 +405,7 @@ function BookForm({ initial, books, onBooksChange, onDone }) {
   const [summary, setSummary] = useState(initial?.summary || '')
   const [publicDomain, setPublicDomain] = useState(initial ? Boolean(initial.publicDomain) : true)
   const [fullText, setFullText] = useState(initial?.fullText || '')
+  const [pdfFile, setPdfFile] = useState(null)
   const [pdfName, setPdfName] = useState('')
   const [buyLink, setBuyLink] = useState(initial?.buyLink || '')
   const [affiliateTag, setAffiliateTag] = useState('')
@@ -407,8 +433,22 @@ function BookForm({ initial, books, onBooksChange, onDone }) {
       setError('رابط الشراء يجب أن يبدأ بـ http.')
       return
     }
+    if (year) {
+      const y = Number(year)
+      if (y < 1000 || y > 2100) {
+        setError('سنة النشر يجب أن تكون بين 1000 و 2100.')
+        return
+      }
+    }
+    // وسام العمولة يُضاف فعلاً إلى رابط الشراء، وإلا كان الحقل وهماً.
+    let finalBuyLink = !publicDomain && buyLink.trim() ? buyLink.trim() : null
+    const tag = affiliateTag.trim()
+    if (finalBuyLink && tag && !/[?&]tag=/.test(finalBuyLink)) {
+      finalBuyLink += (finalBuyLink.includes('?') ? '&' : '?') + 'tag=' + encodeURIComponent(tag)
+    }
+    // الجسم يطابق BookRequest حرفياً: بلا id ولا rating ولا pdfUrl،
+    // فالخادم يحدد المعرّف والتقييم ورابط الملف بنفسه.
     const book = {
-      id: initial?.id || Date.now(),
       title: title.trim(),
       author: author.trim(),
       year: year ? Number(year) : null,
@@ -416,11 +456,11 @@ function BookForm({ initial, books, onBooksChange, onDone }) {
       summary: summary.trim(),
       publicDomain,
       fullText: publicDomain ? fullText.trim() : null,
-      buyLink: !publicDomain && buyLink.trim() ? buyLink.trim() : null,
-      rating: initial?.rating || 0,
-      pdfUrl: initial?.pdfUrl || null,
+      buyLink: finalBuyLink,
     }
     setBusy(true)
+    let savedBook = null
+    let savedOnline = false
     try {
       const url = initial ? API + '/api/books/' + initial.id : API + '/api/books'
       const res = await fetch(url, {
@@ -428,21 +468,70 @@ function BookForm({ initial, books, onBooksChange, onDone }) {
         headers: authHeaders(),
         body: JSON.stringify(book),
       })
-      if (!res.ok) throw new Error('خادم')
-      const saved = await res.json().catch(() => book)
+      if (!res.ok) {
+        // خطأ HTTP من الخادم (مثلاً تحقق فاشل أو 401): ليس عطل شبكة،
+        // فلا نحفظ محلياً ولا نغادر الصفحة، بل نعرض رسالة عامة.
+        if (res.status === 401 || res.status === 403) {
+          throw new Error('انتهت الجلسة أو لا تملك صلاحية الإدارة — سجّل دخولك مجدداً.')
+        }
+        throw new Error('تعذّر حفظ الكتاب في الخادم — تحقق من البيانات وحاول مجدداً.')
+      }
+      const saved = await res.json().catch(() => null)
+      savedBook = { ...book, ...(saved || {}), id: (saved && saved.id) || initial?.id || Date.now() }
+      if (!savedBook.pdfUrl && initial?.pdfUrl) savedBook.pdfUrl = initial.pdfUrl
+      savedOnline = true
       onBooksChange(
-        initial ? books.map((b) => (b.id === initial.id ? { ...book, ...saved } : b)) : [...books, { ...book, ...saved }]
+        initial ? books.map((b) => (b.id === initial.id ? savedBook : b)) : [...books, savedBook]
       )
       setNote('تم الحفظ في الخادم بنجاح.')
-    } catch {
+    } catch (err) {
+      const isNetwork = err instanceof TypeError || (err.message || '').includes('Failed to fetch')
+      if (!isNetwork) {
+        setError(err.message || 'تعذّر حفظ الكتاب — حاول مجدداً.')
+        setBusy(false)
+        return
+      }
+      savedBook = { ...book, id: initial?.id || Date.now(), rating: initial?.rating || 0, pdfUrl: initial?.pdfUrl || null }
       onBooksChange(
-        initial ? books.map((b) => (b.id === initial.id ? book : b)) : [...books, book]
+        initial ? books.map((b) => (b.id === initial.id ? savedBook : b)) : [...books, savedBook]
       )
       setNote('تعذّر الاتصال بالخادم — حُفظ الكتاب محلياً فقط في هذه الجلسة، ولن يظهر بعد تحديث الصفحة.')
-    } finally {
-      setBusy(false)
-      setTimeout(onDone, 600)
     }
+    // رفع ملف PDF فعلاً إلى POST /api/books/{id}/pdf — كان الحقل
+    // يحفظ اسم الملف فقط ويتجاهل الملف نفسه، فيضيع الرفع بصمت.
+    if (pdfFile && publicDomain && savedBook && savedOnline) {
+      if (pdfFile.size > 20 * 1024 * 1024) {
+        setNote('تم حفظ الكتاب، لكن ملف PDF أكبر من 20 ميغابايت فلم يُرفع.')
+      } else {
+        try {
+          const form = new FormData()
+          form.append('file', pdfFile)
+          // لا نرسل Content-Type مع FormData إطلاقاً: المتصفح يضبط
+          // حدّ multipart بنفسه، ورأس JSON كان سيكسر الرفع.
+          const upRes = await fetch(API + '/api/books/' + savedBook.id + '/pdf', {
+            method: 'POST',
+            headers: getToken() ? { Authorization: 'Bearer ' + getToken() } : {},
+            body: form,
+          })
+          if (!upRes.ok) throw new Error('رفع')
+          const upData = await upRes.json().catch(() => null)
+          const pdfUrl = (upData && upData.pdfUrl) || '/api/books/' + savedBook.id + '/pdf'
+          const withPdf = { ...savedBook, pdfUrl }
+          onBooksChange((prev) =>
+            prev.some((b) => b.id === savedBook.id)
+              ? prev.map((b) => (b.id === savedBook.id ? withPdf : b))
+              : [...prev, withPdf]
+          )
+          setNote('تم الحفظ في الخادم بنجاح، ورُفع ملف PDF.')
+        } catch {
+          setNote('تم حفظ الكتاب، لكن تعذّر رفع ملف PDF — حاول رفعه مجدداً من صفحة التعديل.')
+        }
+      }
+    } else if (pdfFile && savedBook && !savedOnline) {
+      setNote('تعذّر الاتصال بالخادم — حُفظ الكتاب محلياً فقط، ولم يُرفع ملف PDF.')
+    }
+    setBusy(false)
+    setTimeout(onDone, 600)
   }
 
   return (
@@ -503,7 +592,11 @@ function BookForm({ initial, books, onBooksChange, onDone }) {
                 id="book-pdf"
                 type="file"
                 accept="application/pdf"
-                onChange={(e) => setPdfName(e.target.files && e.target.files[0] ? e.target.files[0].name : '')}
+                onChange={(e) => {
+                  const f = e.target.files && e.target.files[0] ? e.target.files[0] : null
+                  setPdfFile(f)
+                  setPdfName(f ? f.name : '')
+                }}
                 className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5"
               />
               {pdfName && <p className="text-sm text-stone-600 mt-1">الملف المختار: {pdfName}</p>}
@@ -577,14 +670,16 @@ function BookForm({ initial, books, onBooksChange, onDone }) {
   )
 }
 
-function SummariesReview() {
+function SummariesReview({ books }) {
   const [items, setItems] = useState([])
   const [error, setError] = useState('')
   const [note, setNote] = useState('')
 
   useEffect(() => {
     let cancelled = false
-    fetch(API + '/api/admin/summaries', { headers: authHeaders() })
+    // المراجعة تعني المعلّقة فقط: ?status=PENDING، فلا تُعرض ملخصات
+    // سبق قبولها أو رفضها بأزرار قبول/رفض من جديد.
+    fetch(API + '/api/admin/summaries?status=PENDING', { headers: authHeaders() })
       .then((r) => {
         if (!r.ok) throw new Error('خادم')
         return r.json()
@@ -644,7 +739,7 @@ function SummariesReview() {
           {items.map((s) => (
             <article key={s.id} className="bg-white border border-beige-200 rounded-xl p-5">
               <p className="font-bold text-sm mb-1">
-                {s.authorName || s.name || 'قارئ'} — كتاب رقم {s.bookId || '؟'}
+                {s.authorName || s.name || 'قارئ'} — «{s.bookTitle || (books || []).find((b) => Number(b.id) === Number(s.bookId))?.title || 'كتاب رقم ' + (s.bookId || '؟')}»
                 {s.rating ? ' • التقييم: ' + s.rating + ' من 5' : ''}
               </p>
               <p className="leading-relaxed text-stone-700 whitespace-pre-line mb-4">{s.text || s.content}</p>
@@ -676,7 +771,10 @@ function SupportLinksAdmin() {
   const [editingId, setEditingId] = useState(null)
 
   useEffect(() => {
-    fetch(API + '/api/support-links', { headers: authHeaders() })
+    // قائمة الإدارة يجب أن تجلب الكل، لا النشطة فقط:
+    // GET /api/support-links يعيد النشطة فقط، فتختفي الروابط المتوقفة
+    // من اللوحة ولا يمكن إعادة تفعيلها. النقطة الصحيحة /all.
+    fetch(API + '/api/support-links/all', { headers: authHeaders() })
       .then((r) => {
         if (!r.ok) throw new Error('خادم')
         return r.json()
@@ -861,7 +959,7 @@ function SupportLinksAdmin() {
 }
 
 function Settings() {
-  const [email, setEmail] = useState(getUser()?.email || '')
+  const [email] = useState(getUser()?.email || '')
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -873,10 +971,6 @@ function Settings() {
     e.preventDefault()
     setError('')
     setDone('')
-    if (!email.includes('@') && email.trim() !== 'admin') {
-      setError('أدخل بريداً إلكترونياً صحيحاً.')
-      return
-    }
     if (currentPassword.length < 1) {
       setError('أدخل كلمة المرور الحالية.')
       return
@@ -891,10 +985,12 @@ function Settings() {
     }
     setBusy(true)
     try {
+      // ChangePasswordRequest لا يحمل حقل بريد إطلاقاً — الخادم يغيّر
+      // كلمة سر الحساب صاحب الرمز فقط، فلا يُرسل البريد أبداً.
       const res = await fetch(API + '/api/auth/change-password', {
         method: 'POST',
         headers: authHeaders(),
-        body: JSON.stringify({ email: email.trim(), currentPassword, newPassword, confirmNewPassword: confirmPassword }),
+        body: JSON.stringify({ currentPassword, newPassword, confirmNewPassword: confirmPassword }),
       })
       if (!res.ok) {
         let msg = 'تعذّر تغيير كلمة المرور — تحقق من كلمة المرور الحالية.'
@@ -914,7 +1010,7 @@ function Settings() {
       const isNetwork = err instanceof TypeError || (err.message || '').includes('Failed to fetch')
       setError(
         isNetwork
-          ? 'تعذّر الاتصال بالخادم (' + API + '). لا يمكن تغيير كلمة المرور دون الواجهة الخلفية.'
+          ? 'تعذّر الاتصال بالخادم. لا يمكن تغيير كلمة المرور دون الواجهة الخلفية.'
           : err.message
       )
     } finally {
@@ -927,14 +1023,14 @@ function Settings() {
       <h1 className="font-display text-2xl font-bold mb-5">الإعدادات</h1>
       <form onSubmit={submit} className="paper-bg rounded-xl border border-beige-200 shadow-sm p-6 space-y-5 max-w-xl">
         <p className="text-sm text-stone-600 leading-relaxed">
-          غيّر بريد المدير وكلمة مروره هنا. كلمة المرور الجديدة يجب أن تكون 8 أحرف على الأقل،
-          ويفضل أن تخلط حروفاً وأرقاماً.
+          غيّر كلمة مرور حسابك هنا. كلمة المرور الجديدة يجب أن تكون 8 أحرف على الأقل،
+          ويفضل أن تخلط حروفاً وأرقاماً. البريد أو اسم المستخدم لا يتغيران من هنا.
         </p>
         <div>
           <label className="block text-sm font-bold mb-1" htmlFor="settings-email">
-            البريد الإلكتروني أو اسم المستخدم
+            البريد الإلكتروني أو اسم المستخدم (للعرض فقط)
           </label>
-          <input id="settings-email" value={email} onChange={(e) => setEmail(e.target.value)} dir="ltr" className="w-full rounded-lg border border-stone-300 px-3 py-2.5" />
+          <input id="settings-email" value={email} readOnly dir="ltr" className="w-full rounded-lg border border-stone-300 bg-stone-100 text-stone-500 px-3 py-2.5" />
         </div>
         <div>
           <label className="block text-sm font-bold mb-1" htmlFor="settings-current">

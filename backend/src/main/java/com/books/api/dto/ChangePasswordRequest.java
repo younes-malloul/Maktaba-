@@ -19,7 +19,11 @@ public class ChangePasswordRequest {
     @Size(min = 8, message = "newPassword must be at least 8 characters")
     private String newPassword;
 
-    @Size(min = 8, message = "confirmNewPassword must be at least 8 characters")
+    // confirmNewPassword اختياري وقد يكون فارغاً ("") — الواجهة
+    // الأمامية ترسله دائماً، والتحقق من التطابق في نقطة النهاية
+    // يعامل الفارغ كغياب. لا حدّ أدنى هنا: حدّ أدنى 8 كان يرفض
+    // القيمة الفارغة بـ 400 قبل أن تصل إلى نقطة النهاية أصلاً.
+    @Size(max = 128, message = "confirmNewPassword must be at most 128 characters")
     private String confirmNewPassword;
 
     public String getCurrentPassword() { return currentPassword; }

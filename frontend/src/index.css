@@ -76,50 +76,40 @@ body {
   box-shadow: 0 10px 30px rgba(59, 35, 20, 0.35);
 }
 
-/* الكتاب المفتوح بصفحتين (سطح المكتب): عمودان بثنية وسطى وظل */
-.book-spread {
+/* صفحة قراءة مفردة على طراز Folio: ورقة واحدة بإطار ذهبي رفيع */
+.reader-page {
   background: linear-gradient(180deg, #fffdf7 0%, #fdf8ec 100%);
   box-shadow:
     0 18px 40px rgba(59, 35, 20, 0.4),
-    0 2px 0 rgba(59, 35, 20, 0.08);
+    0 2px 0 rgba(59, 35, 20, 0.08),
+    inset 0 0 0 1px rgba(201, 162, 39, 0.55),
+    inset 0 0 0 6px #fffdf7,
+    inset 0 0 0 7px rgba(201, 162, 39, 0.35);
   border: 1px solid #e3d5b8;
-  border-radius: 4px;
+  border-radius: 6px;
 }
-.book-spread .spread-page {
-  position: relative;
-  background: linear-gradient(180deg, #fffdf7 0%, #fdf9ee 100%);
-}
-/* في الاتجاه العربي الصفحة الأولى على اليمين، فثنيتها على حافتها اليسرى */
-.book-spread .spread-page-right {
-  border-inline-end: 1px solid #e8dcc4;
-  box-shadow: inset 18px 0 24px -18px rgba(59, 35, 20, 0.35);
-}
-.book-spread .spread-page-left {
-  border-inline-start: 1px solid #e8dcc4;
-  box-shadow: inset -18px 0 24px -18px rgba(59, 35, 20, 0.35);
-}
-.book-spread .spread-spine {
-  width: 2px;
-  background: linear-gradient(180deg, #d9c8a3, #b99b6b 50%, #d9c8a3);
+
+/* الحرف الأول الكبير الذهبي في بداية نص الصفحة */
+.reader-body::first-letter {
+  font-size: 2.8em;
+  font-weight: 700;
+  color: #a8861d;
+  float: inline-start;
+  line-height: 0.9;
+  padding-inline-end: 0.15em;
+  padding-top: 0.05em;
 }
 
 /* الوضع الليلي في القارئ */
-.book-spread-night {
+.reader-page-night {
   background: linear-gradient(180deg, #292524 0%, #1c1917 100%);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+  box-shadow:
+    0 18px 40px rgba(0, 0, 0, 0.55),
+    inset 0 0 0 1px rgba(201, 162, 39, 0.35);
   border: 1px solid #44403c;
 }
-.book-spread-night .spread-page {
-  background: transparent;
-}
-.book-spread-night .spread-page-right {
-  box-shadow: inset 18px 0 24px -18px rgba(0, 0, 0, 0.6);
-}
-.book-spread-night .spread-page-left {
-  box-shadow: inset -18px 0 24px -18px rgba(0, 0, 0, 0.6);
-}
-.book-spread-night .spread-spine {
-  background: #44403c;
+.reader-page-night .reader-body::first-letter {
+  color: #d9b94a;
 }
 
 /* غلاف كتاب على طراز Folio: إطار ذهبي وورق داكن */

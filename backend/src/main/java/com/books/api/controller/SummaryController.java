@@ -46,7 +46,11 @@ public class SummaryController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "book not found"));
         UserSummary summary = new UserSummary();
         summary.setBook(book);
-        summary.setAuthorName(user.getName());
+        // الاسم الذي كتبه القارئ في النموذج هو ما يظهر مع الملخص؛
+        // اسم الحساب احتياط فقط إن لم يُرسل اسم.
+        String authorName = request.getAuthorName();
+        summary.setAuthorName(authorName != null && !authorName.isBlank()
+                ? authorName.trim() : user.getName());
         summary.setText(request.getText().trim());
         summary.setRating(request.getRating());
         summary.setStatus(SummaryStatus.PENDING);
